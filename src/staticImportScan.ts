@@ -82,6 +82,8 @@ export function staticImportedScan(
   cache: Map<string, boolean>,
   importChain: string[] | Set<string> = [],
 ): boolean {
-  const activeStack = importChain instanceof Set ? importChain : new Set(importChain)
+  const activeStack = importChain instanceof Set
+    ? importChain
+    : new Set(importChain)
   return scan(id, getModuleInfo, cache, activeStack).isStatic
 }

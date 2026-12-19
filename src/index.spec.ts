@@ -60,8 +60,12 @@ describe('splitChunks plugin', () => {
     const plugin = splitChunks()
     const config = await callConfig(plugin)
     const rolldown = config?.build?.rolldownOptions
-    const output = rolldown?.output && !Array.isArray(rolldown.output) ? rolldown.output : undefined
-    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object' ? output.codeSplitting : undefined
+    const output = rolldown?.output && !Array.isArray(rolldown.output)
+      ? rolldown.output
+      : undefined
+    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object'
+      ? output.codeSplitting
+      : undefined
 
     // 不覆写 Vite 默认的 preserveEntrySignatures
     expect(rolldown?.preserveEntrySignatures).toBeUndefined()
@@ -103,8 +107,21 @@ describe('splitChunks plugin', () => {
   it('应该精确匹配自定义 framework_groups 而不误吞邻近包', async () => {
     const config = await callConfig(splitChunks({
       framework_groups: [
-        { name: 'react', packages: ['react', 'react-dom', 'scheduler'] },
-        { name: 'vue', packages: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared', 'vue-demi'] },
+        {
+          name: 'react',
+          packages: ['react', 'react-dom', 'scheduler'],
+        },
+        {
+          name: 'vue',
+          packages: [
+            'vue',
+            '@vue/runtime-core',
+            '@vue/runtime-dom',
+            '@vue/reactivity',
+            '@vue/shared',
+            'vue-demi',
+          ],
+        },
       ],
     }))
     const groups = getGroups(config)
@@ -131,7 +148,9 @@ describe('splitChunks plugin', () => {
     const pkgGroup = getPackageGroup(config)
     const nameFn = pkgGroup?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
 
-    expect(nameFn('/path/to/node_modules/axios/index.js', { getModuleInfo: vi.fn(() => mockModuleInfo({ isEntry: true })) })).toBe('vendor-axios')
+    expect(nameFn('/path/to/node_modules/axios/index.js', {
+      getModuleInfo: vi.fn(() => mockModuleInfo({ isEntry: true })),
+    })).toBe('vendor-axios')
     expect(groups.find(g => g.debugName === 'split-chunks:initial-vendor')?.name).toBe('vendor')
     expect(groups.find(g => g.debugName === 'split-chunks:shared-async-vendor')?.name).toBe('vendor-shared')
   })
@@ -141,9 +160,20 @@ describe('splitChunks plugin', () => {
     const nameFn = getPackageGroup(config)?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
 
     const modules = new Map<string, ModuleInfo>([
-      ['/entry.js', mockModuleInfo({ isEntry: true })],
-      ['/path/to/node_modules/axios/index.js', mockModuleInfo({ importers: ['/entry.js'] })],
-      ['/path/to/node_modules/echarts/index.js', mockModuleInfo({ importers: [] })],
+      [
+        '/entry.js',
+        mockModuleInfo({ isEntry: true }),
+      ],
+      [
+        '/path/to/node_modules/axios/index.js',
+        mockModuleInfo({
+          importers: ['/entry.js'],
+        }),
+      ],
+      [
+        '/path/to/node_modules/echarts/index.js',
+        mockModuleInfo({ importers: [] }),
+      ],
     ])
     const getModuleInfo = (id: string) => modules.get(id) ?? null
 
@@ -180,8 +210,12 @@ describe('splitChunks plugin', () => {
   it('应该允许恢复 Rolldown 默认递归依赖吸收策略并默认关闭 strictExecutionOrder/onDemandWrapping', async () => {
     const config = await callConfig(splitChunks({ include_dependencies_recursively: true }))
     const rolldown = config?.build?.rolldownOptions
-    const output = rolldown?.output && !Array.isArray(rolldown.output) ? rolldown.output : undefined
-    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object' ? output.codeSplitting : undefined
+    const output = rolldown?.output && !Array.isArray(rolldown.output)
+      ? rolldown.output
+      : undefined
+    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object'
+      ? output.codeSplitting
+      : undefined
 
     expect(rolldown?.preserveEntrySignatures).toBeUndefined()
     expect(rolldown?.experimental?.onDemandWrapping).toBeUndefined()
@@ -192,7 +226,9 @@ describe('splitChunks plugin', () => {
   it('应该完整处理 node_modules、.pnpm 与 scoped 包，并对无法识别包名的模块返回 null', async () => {
     const config = await callConfig(splitChunks())
     const nameFn = getPackageGroup(config)?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
-    const ctx = { getModuleInfo: vi.fn(() => mockModuleInfo({ isEntry: true })) }
+    const ctx = {
+      getModuleInfo: vi.fn(() => mockModuleInfo({ isEntry: true })),
+    }
 
     expect(nameFn('/path/to/node_modules/react/index.js', ctx)).toBe(`${VENDOR_PREFIX}react${ASYNC_SUFFIX}`)
     expect(nameFn('/path/to/node_modules/.pnpm/react@18.0.0/node_modules/react/index.js', ctx)).toBe(`${VENDOR_PREFIX}react`)
@@ -205,7 +241,9 @@ describe('splitChunks plugin', () => {
     const config = await callConfig(splitChunks({
       vendor_name: false,
       async_vendor_name: '',
-      extra_groups: [{ name: 'charts', test: /echarts/ }],
+      extra_groups: [
+        { name: 'charts', test: /echarts/ },
+      ],
     }))
     const groups = getGroups(config)
 
@@ -219,8 +257,12 @@ describe('splitChunks plugin', () => {
   it('应该支持开启 inline_chunks 并自动关闭 onDemandWrapping', async () => {
     const config = await callConfig(splitChunks({ inline_chunks: true }))
     const rolldown = config?.build?.rolldownOptions
-    const output = rolldown?.output && !Array.isArray(rolldown.output) ? rolldown.output : undefined
-    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object' ? output.codeSplitting : undefined
+    const output = rolldown?.output && !Array.isArray(rolldown.output)
+      ? rolldown.output
+      : undefined
+    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object'
+      ? output.codeSplitting
+      : undefined
 
     expect(rolldown?.experimental?.onDemandWrapping).toBeUndefined()
     expect(output?.strictExecutionOrder).toBe(true)
@@ -234,7 +276,9 @@ describe('splitChunks plugin', () => {
     const config = await callConfig(splitChunks({ chunk_import_map: true }))
     expect(config?.build?.chunkImportMap).toBe(true)
 
-    const existing = await callConfig(splitChunks({ chunk_import_map: true }), { build: { chunkImportMap: false } })
+    const existing = await callConfig(splitChunks({ chunk_import_map: true }), {
+      build: { chunkImportMap: false },
+    })
     expect(existing?.build?.chunkImportMap).toBeUndefined()
   })
 
@@ -242,16 +286,46 @@ describe('splitChunks plugin', () => {
     const plugin = splitChunks()
 
     expect(await callConfig(plugin, {}, { command: 'build', mode: 'production', isSsrBuild: true })).toBeUndefined()
-    expect(await callConfig(plugin, { build: { ssr: 'src/entry-server.ts' } })).toBeUndefined()
-    expect(await callConfig(plugin, { build: { lib: { entry: 'src/index.ts' } } })).toBeUndefined()
-    expect(await callConfig(plugin, { build: { rolldownOptions: { output: { format: 'iife' } } } })).toBeUndefined()
-    expect(await callConfig(plugin, { build: { rolldownOptions: { output: { codeSplitting: false } } } })).toBeUndefined()
-    expect(await callConfig(plugin, { build: { rolldownOptions: { output: [{ format: 'es' }] } } })).toBeUndefined()
+    expect(await callConfig(plugin, {
+      build: { ssr: 'src/entry-server.ts' },
+    })).toBeUndefined()
+    expect(await callConfig(plugin, {
+      build: {
+        lib: { entry: 'src/index.ts' },
+      },
+    })).toBeUndefined()
+    expect(await callConfig(plugin, {
+      build: {
+        rolldownOptions: {
+          output: { format: 'iife' },
+        },
+      },
+    })).toBeUndefined()
+    expect(await callConfig(plugin, {
+      build: {
+        rolldownOptions: {
+          output: { codeSplitting: false },
+        },
+      },
+    })).toBeUndefined()
+    expect(await callConfig(plugin, {
+      build: {
+        rolldownOptions: {
+          output: [
+            { format: 'es' },
+          ],
+        },
+      },
+    })).toBeUndefined()
   })
 
   it('当用户显式设置与 inline_chunks 冲突的选项时应该跳过 inlineChunks', async () => {
     const cfg1 = await callConfig(splitChunks({ inline_chunks: true }), {
-      build: { rolldownOptions: { output: { strictExecutionOrder: false } } },
+      build: {
+        rolldownOptions: {
+          output: { strictExecutionOrder: false },
+        },
+      },
     })
     const cs1 = cfg1?.build?.rolldownOptions?.output && !Array.isArray(cfg1.build.rolldownOptions.output)
       ? cfg1.build.rolldownOptions.output.codeSplitting
@@ -259,7 +333,11 @@ describe('splitChunks plugin', () => {
     expect(typeof cs1 === 'object' && cs1.inlineChunks).toBeUndefined()
 
     const cfg2 = await callConfig(splitChunks({ inline_chunks: true }), {
-      build: { rolldownOptions: { experimental: { onDemandWrapping: true } } },
+      build: {
+        rolldownOptions: {
+          experimental: { onDemandWrapping: true },
+        },
+      },
     })
     const cs2 = cfg2?.build?.rolldownOptions?.output && !Array.isArray(cfg2.build.rolldownOptions.output)
       ? cfg2.build.rolldownOptions.output.codeSplitting
@@ -267,7 +345,9 @@ describe('splitChunks plugin', () => {
     expect(typeof cs2 === 'object' && cs2.inlineChunks).toBeUndefined()
 
     const cfg3 = await callConfig(splitChunks({ inline_chunks: true }), {
-      build: { rolldownOptions: { preserveEntrySignatures: 'strict' } },
+      build: {
+        rolldownOptions: { preserveEntrySignatures: 'strict' },
+      },
     })
     const cs3 = cfg3?.build?.rolldownOptions?.output && !Array.isArray(cfg3.build.rolldownOptions.output)
       ? cfg3.build.rolldownOptions.output.codeSplitting

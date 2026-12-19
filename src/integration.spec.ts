@@ -42,7 +42,9 @@ async function runBuild(root: string, outName: string, extraBuild: Record<string
   const res = await build({
     root,
     logLevel: 'silent',
-    plugins: [splitChunks(pluginOptions)],
+    plugins: [
+      splitChunks(pluginOptions),
+    ],
     build: {
       outDir: path.join(root, outName),
       emptyOutDir: true,
@@ -50,7 +52,9 @@ async function runBuild(root: string, outName: string, extraBuild: Record<string
       ...extraBuild,
     },
   })
-  const outputs = (Array.isArray(res) ? res[0] : res) as { output: Array<OutputChunkLike | OutputAssetLike> }
+  const outputs = (Array.isArray(res)
+    ? res[0]
+    : res) as { output: Array<OutputChunkLike | OutputAssetLike> }
   const chunks = outputs.output.filter((item): item is OutputChunkLike => item.type === 'chunk')
   const assets = outputs.output.filter((item): item is OutputAssetLike => item.type === 'asset')
   return { chunks, assets }
@@ -58,7 +62,10 @@ async function runBuild(root: string, outName: string, extraBuild: Record<string
 
 function chunkHashMap(chunks: OutputChunkLike[]): Record<string, string> {
   return Object.fromEntries(
-    chunks.map(chunk => [chunk.fileName.replace(/-[\w-]{8}\.js$/, '.js'), chunk.fileName]),
+    chunks.map(chunk => [
+      chunk.fileName.replace(/-[\w-]{8}\.js$/, '.js'),
+      chunk.fileName,
+    ]),
   )
 }
 
@@ -174,7 +181,12 @@ describe('splitChunks Vite 8 integration', () => {
 
   it('传入自定义 framework_groups 时应该将指定核心包合并为独立 chunk', async () => {
     const { chunks } = await runBuild(root, 'dist-framework', {}, {
-      framework_groups: [{ name: 'react', packages: ['react', 'react-dom'] }],
+      framework_groups: [
+        {
+          name: 'react',
+          packages: ['react', 'react-dom'],
+        },
+      ],
     })
     const reactChunk = chunks.find(c => c.fileName.includes('/p-react-'))
     expect(reactChunk).toBeDefined()

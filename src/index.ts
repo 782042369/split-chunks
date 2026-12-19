@@ -136,7 +136,9 @@ function resolveVendorChunkName(
   }
   if (customName !== undefined) {
     const trimmed = customName.trim()
-    return trimmed ? `${prefix}${sanitizeChunkName(trimmed)}` : undefined
+    return trimmed
+      ? `${prefix}${sanitizeChunkName(trimmed)}`
+      : undefined
   }
 
   const normalizedPrefix = prefix.replace(TRAILING_SEPARATOR_RE, '')
@@ -171,7 +173,9 @@ function resolveInlineChunks(option: SplitChunksOptions['inline_chunks']): Inlin
   return {
     maxSize,
     maxDuplicatedSize: Math.max(0, maxDuplicatedSize),
-    ...(option !== true && option.exclude !== undefined ? { exclude: option.exclude } : {}),
+    ...(option !== true && option.exclude !== undefined
+      ? { exclude: option.exclude }
+      : {}),
   }
 }
 
@@ -230,7 +234,9 @@ function wrapCustomSplitConfig(manualChunks: ManualChunksOption): ManualChunksOp
       return manualChunks(moduleId, { getModuleInfo })
     }
     catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = error instanceof Error
+        ? error.message
+        : String(error)
       logger?.error(`Error in manualChunks for ${moduleId}: ${message}`)
       return undefined
     }
@@ -305,7 +311,9 @@ function buildGroups(
   options: NormalizedOptions,
   manualChunks: ManualChunksOption,
 ): CodeSplittingGroup[] {
-  const maxSizeField = Number.isFinite(options.maxSize) ? { maxSize: options.maxSize } : {}
+  const maxSizeField = Number.isFinite(options.maxSize)
+    ? { maxSize: options.maxSize }
+    : {}
   const groups: CodeSplittingGroup[] = []
 
   for (const [index, group] of options.extraGroups.entries()) {
@@ -414,7 +422,9 @@ export function splitChunks(options?: SplitChunksOptions): Plugin {
         const resolvedOptions = resolveOptions(options)
         const manualChunks = generateManualChunks(resolvedOptions, staticImportCache)
         const userRolldown = userConfig?.build?.rolldownOptions
-        const userOutput = Array.isArray(userRolldown?.output) ? undefined : userRolldown?.output
+        const userOutput = Array.isArray(userRolldown?.output)
+          ? undefined
+          : userRolldown?.output
         const userPreserveEntrySignatures = userRolldown?.preserveEntrySignatures
         const userOnDemandWrapping = userRolldown?.experimental?.onDemandWrapping
         const userStrictExecutionOrder = userOutput?.strictExecutionOrder
@@ -462,7 +472,9 @@ export function splitChunks(options?: SplitChunksOptions): Plugin {
 
         const codeSplitting: CodeSplittingOptions = {
           includeDependenciesRecursively: resolvedOptions.includeDependenciesRecursively,
-          ...(effectiveInlineChunks ? { inlineChunks: effectiveInlineChunks } : {}),
+          ...(effectiveInlineChunks
+            ? { inlineChunks: effectiveInlineChunks }
+            : {}),
           groups: buildGroups(resolvedOptions, manualChunks),
         }
 
@@ -471,10 +483,14 @@ export function splitChunks(options?: SplitChunksOptions): Plugin {
 
         return {
           build: {
-            ...(shouldEnableChunkImportMap ? { chunkImportMap: true } : {}),
+            ...(shouldEnableChunkImportMap
+              ? { chunkImportMap: true }
+              : {}),
             rolldownOptions: {
               ...(shouldEnableOnDemandWrapping
-                ? { experimental: { onDemandWrapping: true } }
+                ? {
+                    experimental: { onDemandWrapping: true },
+                  }
                 : {}),
               output: {
                 ...(effectiveStrictExecutionOrder && userStrictExecutionOrder === undefined
@@ -487,7 +503,9 @@ export function splitChunks(options?: SplitChunksOptions): Plugin {
         }
       }
       catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = error instanceof Error
+          ? error.message
+          : String(error)
         logger?.error(`Failed to initialize splitChunks plugin: ${message}`)
         throw error
       }

@@ -16,7 +16,9 @@ const INVALID_CHUNK_NAME_CHARS_RE = /[^\w@.-]+/g
  */
 function stripQueryAndHash(id: string): string {
   const index = id.search(QUERY_OR_HASH_RE)
-  return index === -1 ? id : id.slice(0, index)
+  return index === -1
+    ? id
+    : id.slice(0, index)
 }
 
 /**
