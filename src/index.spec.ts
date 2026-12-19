@@ -378,4 +378,44 @@ describe('splitChunks plugin', () => {
     expect(output?.manualChunks).toBeUndefined()
     expect(typeof output?.codeSplitting === 'object' && output.codeSplitting.experimentalInlineCommonChunks).toBeUndefined()
   })
+
+  it('在低版本 Rolldown（如 Vite 8.0.11 / rolldown 1.0.0）下应该省略 debugName 并跳过 inlineChunks', async () => {
+    vi.resetModules()
+    vi.doMock('vite', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('vite')>()
+      return {
+        ...actual,
+        rolldownVersion: '1.0.0',
+      }
+    })
+
+    try {
+      const { splitChunks: legacySplitChunks } = await import('./index')
+      const config = await callConfig(legacySplitChunks({
+        framework_groups: [
+          {
+            name: 'react',
+            packages: ['react'],
+          },
+        ],
+        inline_chunks: true,
+      }))
+      const cs = config?.build?.rolldownOptions?.output && !Array.isArray(config.build.rolldownOptions.output)
+        ? config.build.rolldownOptions.output.codeSplitting
+        : undefined
+      const groups = typeof cs === 'object'
+        ? (cs.groups ?? [])
+        : []
+
+      expect(groups.length).toBe(4)
+      for (const group of groups) {
+        expect('debugName' in group).toBe(false)
+      }
+      expect(typeof cs === 'object' && cs.inlineChunks).toBeUndefined()
+    }
+    finally {
+      vi.doUnmock('vite')
+      vi.resetModules()
+    }
+  })
 })

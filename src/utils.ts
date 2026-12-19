@@ -8,6 +8,7 @@ const NODE_MODULES_SEGMENT_RE = /(?:^|[\\/])node_modules[\\/]/g
 const PATH_SEP_RE = /[\\/]/
 const PATH_SEP_GLOBAL_RE = /[\\/]/g
 const INVALID_CHUNK_NAME_CHARS_RE = /[^\w@.-]+/g
+const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?(?:\+[\w.-]+)?$/
 
 /**
  * 剥离模块路径中的查询参数与 hash 片段。
@@ -97,4 +98,31 @@ export function nodeName(name: string, options: NodeNameOptions = {}): string | 
   }
 
   return sanitizeChunkName(pkgName)
+}
+
+/**
+ * 判断版本号是否达到指定的最低语义化版本（prerelease 视为低于同号的正式版）。
+ * @param current 当前版本号（如 `rolldownVersion`）。
+ * @param minimum 最低正式版本号（`major.minor.patch`）。
+ * @returns 当前版本大于等于最低版本时返回 `true`，无法解析或更低时返回 `false`。
+ */
+export function isVersionAtLeast(current: string | undefined, minimum: string): boolean {
+  if (!current) {
+    return false
+  }
+  const currentMatch = SEMVER_RE.exec(current.trim())
+  const minMatch = SEMVER_RE.exec(minimum.trim())
+  if (!currentMatch || !minMatch) {
+    return false
+  }
+
+  for (let i = 1; i <= 3; i++) {
+    const curPart = Number(currentMatch[i])
+    const minPart = Number(minMatch[i])
+    if (curPart !== minPart) {
+      return curPart > minPart
+    }
+  }
+
+  return currentMatch[4] === undefined
 }

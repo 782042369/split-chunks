@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { extractPackageName, nodeName, sanitizeChunkName } from './utils'
+import { extractPackageName, isVersionAtLeast, nodeName, sanitizeChunkName } from './utils'
 
 describe('extractPackageName', () => {
   it('应该从常规 Unix/Windows/相对路径提取包名', () => {
@@ -70,5 +70,26 @@ describe('nodeName', () => {
     expect(nodeName('')).toBeUndefined()
     expect(nodeName('node_modules')).toBeUndefined()
     expect(nodeName('/path/to/node_modules/')).toBeUndefined()
+  })
+})
+
+describe('isVersionAtLeast', () => {
+  it('应该正确比较正式语义化版本号', () => {
+    expect(isVersionAtLeast('1.5.1', '1.2.10')).toBe(true)
+    expect(isVersionAtLeast('1.2.10', '1.2.10')).toBe(true)
+    expect(isVersionAtLeast('v2.0.0', '1.2.10')).toBe(true)
+    expect(isVersionAtLeast('1.2.9', '1.2.10')).toBe(false)
+    expect(isVersionAtLeast('1.0.0', '1.2.10')).toBe(false)
+    expect(isVersionAtLeast('0.9.9', '1.0.0')).toBe(false)
+  })
+
+  it('应该把同号 prerelease 判定为低于正式版，并安全处理异常值', () => {
+    expect(isVersionAtLeast('1.2.10-rc.1', '1.2.10')).toBe(false)
+    expect(isVersionAtLeast('1.2.11-rc.1', '1.2.10')).toBe(true)
+    expect(isVersionAtLeast('1.5.0+build.1', '1.5.0')).toBe(true)
+    expect(isVersionAtLeast(undefined, '1.2.10')).toBe(false)
+    expect(isVersionAtLeast('', '1.2.10')).toBe(false)
+    expect(isVersionAtLeast('invalid', '1.2.10')).toBe(false)
+    expect(isVersionAtLeast('1.5.1', 'invalid')).toBe(false)
   })
 })

@@ -25,3 +25,7 @@ export const ASYNC_VENDOR_CHUNK_NAME = 'vendor-shared'
 export const INLINE_CHUNKS_MAX_SIZE = 10 * 1024
 /** 开启 `inline_chunks: true` 时的默认最大重复体积上限（50 KiB，与 Rolldown 1.5 默认一致）。 */
 export const INLINE_CHUNKS_MAX_DUPLICATED_SIZE = 50 * 1024
+/** 支持 `codeSplitting.groups[].debugName` 的最低 Rolldown 版本（低于此版本如 Vite 8.0.11 会产生 Invalid key 警告）。 */
+export const ROLLDOWN_DEBUG_NAME_MIN_VERSION = '1.2.10'
+/** 支持正式版 `codeSplitting.inlineChunks` 的最低 Rolldown 版本。 */
+export const ROLLDOWN_INLINE_CHUNKS_MIN_VERSION = '1.5.0'

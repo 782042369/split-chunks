@@ -10,7 +10,7 @@ import type {
 } from './type'
 import assert from 'node:assert'
 
-import { createLogger } from 'vite'
+import { createLogger, rolldownVersion } from 'vite'
 
 import {
   ASYNC_SUFFIX,
@@ -22,11 +22,13 @@ import {
   MIN_SHARE_COUNT,
   MIN_SIZE,
   NODE_MODULES_RE,
+  ROLLDOWN_DEBUG_NAME_MIN_VERSION,
+  ROLLDOWN_INLINE_CHUNKS_MIN_VERSION,
   VENDOR_CHUNK_NAME,
   VENDOR_PREFIX,
 } from './constants'
 import { staticImportedScan } from './staticImportScan.js'
-import { extractPackageName, nodeName, sanitizeChunkName } from './utils'
+import { extractPackageName, isVersionAtLeast, nodeName, sanitizeChunkName } from './utils'
 
 export type { FrameworkGroupDefinition } from './constants'
 export type {
@@ -281,16 +283,22 @@ function generateManualChunks(
 /**
  * 构建精确按包名匹配的核心框架运行时分组。
  * @param options 规范化后的插件配置。
+ * @param supportsDebugName 当前 Rolldown 版本是否支持 `groups[].debugName`。
  * @returns 供 Rolldown 使用的核心框架 `CodeSplittingGroup` 数组。
  */
-function buildFrameworkGroups(options: NormalizedOptions): CodeSplittingGroup[] {
+function buildFrameworkGroups(
+  options: NormalizedOptions,
+  supportsDebugName: boolean,
+): CodeSplittingGroup[] {
   return options.frameworkGroups
     .filter(group => group.packages.length > 0)
     .map((group) => {
       const packageSet = new Set(group.packages)
       const chunkBaseName = sanitizeChunkName(group.name)
       return {
-        debugName: `split-chunks:framework-${chunkBaseName}`,
+        ...(supportsDebugName
+          ? { debugName: `split-chunks:framework-${chunkBaseName}` }
+          : {}),
         name: `${options.vendorPrefix}${chunkBaseName}`,
         priority: PRIORITY_FRAMEWORK,
         test: (id: string) => {
@@ -305,29 +313,36 @@ function buildFrameworkGroups(options: NormalizedOptions): CodeSplittingGroup[] 
  * 按优先级从高到低组装完整的 Rolldown `codeSplitting.groups` 列表。
  * @param options 规范化后的插件配置。
  * @param manualChunks 按包名拆分的命名回调函数。
+ * @param supportsDebugName 当前 Rolldown 版本是否支持 `groups[].debugName`。
  * @returns 完整的分组配置数组。
  */
 function buildGroups(
   options: NormalizedOptions,
   manualChunks: ManualChunksOption,
+  supportsDebugName: boolean,
 ): CodeSplittingGroup[] {
   const maxSizeField = Number.isFinite(options.maxSize)
     ? { maxSize: options.maxSize }
     : {}
+  const debugNameField = (label: string) => (supportsDebugName
+    ? { debugName: label }
+    : {})
   const groups: CodeSplittingGroup[] = []
 
   for (const [index, group] of options.extraGroups.entries()) {
     groups.push({
       ...group,
-      debugName: group.debugName ?? `split-chunks:extra-${index}`,
+      ...(group.debugName === undefined
+        ? debugNameField(`split-chunks:extra-${index}`)
+        : {}),
       priority: group.priority ?? PRIORITY_EXTRA_DEFAULT,
     })
   }
 
-  groups.push(...buildFrameworkGroups(options))
+  groups.push(...buildFrameworkGroups(options, supportsDebugName))
 
   groups.push({
-    debugName: 'split-chunks:package',
+    ...debugNameField('split-chunks:package'),
     test: NODE_MODULES_RE,
     minSize: options.minSize,
     ...maxSizeField,
@@ -341,7 +356,7 @@ function buildGroups(
 
   if (options.vendorChunkName) {
     groups.push({
-      debugName: 'split-chunks:initial-vendor',
+      ...debugNameField('split-chunks:initial-vendor'),
       test: NODE_MODULES_RE,
       tags: ['$initial'],
       ...maxSizeField,
@@ -352,7 +367,7 @@ function buildGroups(
 
   if (options.asyncVendorChunkName) {
     groups.push({
-      debugName: 'split-chunks:shared-async-vendor',
+      ...debugNameField('split-chunks:shared-async-vendor'),
       test: NODE_MODULES_RE,
       minShareCount: options.minShareCount,
       entriesAware: options.entriesAware,
@@ -435,9 +450,18 @@ export function splitChunks(options?: SplitChunksOptions): Plugin {
           )
         }
 
+        const supportsDebugName = isVersionAtLeast(rolldownVersion, ROLLDOWN_DEBUG_NAME_MIN_VERSION)
+        const supportsInlineChunks = isVersionAtLeast(rolldownVersion, ROLLDOWN_INLINE_CHUNKS_MIN_VERSION)
+
         let effectiveInlineChunks = resolvedOptions.inlineChunks
         if (effectiveInlineChunks) {
-          if (userStrictExecutionOrder === false) {
+          if (!supportsInlineChunks) {
+            logger?.warn(
+              `inline_chunks requires Rolldown >= ${ROLLDOWN_INLINE_CHUNKS_MIN_VERSION}, got ${JSON.stringify(rolldownVersion)}. Skipping inlineChunks.`,
+            )
+            effectiveInlineChunks = undefined
+          }
+          else if (userStrictExecutionOrder === false) {
             logger?.warn(
               'inline_chunks requires strictExecutionOrder: true. Skipping inlineChunks because output.strictExecutionOrder is explicitly false.',
             )
@@ -475,7 +499,7 @@ export function splitChunks(options?: SplitChunksOptions): Plugin {
           ...(effectiveInlineChunks
             ? { inlineChunks: effectiveInlineChunks }
             : {}),
-          groups: buildGroups(resolvedOptions, manualChunks),
+          groups: buildGroups(resolvedOptions, manualChunks, supportsDebugName),
         }
 
         const shouldEnableChunkImportMap = resolvedOptions.chunkImportMap
