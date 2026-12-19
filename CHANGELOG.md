@@ -1,6 +1,13 @@
 # 更新记录 
 
 
+### [0.0.24](https://github.com/782042369/split-chunks/compare/v0.0.23...v0.0.24) (2026-12-19)
+
+
+### 🐛 Bug Fixes | Bug 修复
+
+* **plugin:** 按 rolldownVersion 守卫 debugName 与 inlineChunks ([908d056](https://github.com/782042369/split-chunks/commit/908d0568c703d291573a1f651cbf7bbcef69167f))
+
 ### [0.0.23](https://github.com/782042369/split-chunks/compare/v0.0.22...v0.0.23) (2026-12-19)
 
 

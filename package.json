@@ -1,6 +1,6 @@
 {
   "name": "@xiaowaibuzheng/rolldown-vite-split-chunks",
-  "version": "0.0.23",
+  "version": "0.0.24",
   "description": "Vite 8 (Rolldown) smart chunk splitting plugin for long-term caching and HTTP/2+ multiplexing",
   "main": "es/index.mjs",
   "module": "es/index.mjs",
