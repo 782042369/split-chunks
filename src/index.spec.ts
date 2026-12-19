@@ -1,9 +1,49 @@
+import type { ConfigEnv, UserConfig } from 'vite'
+
 import type { ModuleInfo } from './type'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { ASYNC_SUFFIX, MIN_SIZE, NODE_MODULES_RE, VENDOR_PREFIX } from './constants/index'
+import {
+  ASYNC_SUFFIX,
+  ASYNC_VENDOR_CHUNK_NAME,
+  ENTRIES_AWARE_MERGE_THRESHOLD,
+  INLINE_CHUNKS_MAX_DUPLICATED_SIZE,
+  INLINE_CHUNKS_MAX_SIZE,
+  MAX_SIZE,
+  MIN_SHARE_COUNT,
+  MIN_SIZE,
+  NODE_MODULES_RE,
+  VENDOR_CHUNK_NAME,
+  VENDOR_PREFIX,
+} from './constants/index'
 import { splitChunks } from './index'
+
+function callConfig(plugin: ReturnType<typeof splitChunks>, userConfig: UserConfig = {}, env: Partial<ConfigEnv> = { command: 'build', mode: 'production' }) {
+  const hook = plugin.config
+  if (typeof hook !== 'function') {
+    throw new TypeError('config hook is missing')
+  }
+  return hook.call({} as never, userConfig, env as ConfigEnv)
+}
+
+function getGroups(config: Awaited<ReturnType<typeof callConfig>>) {
+  const cs = config?.build?.rolldownOptions?.output && !Array.isArray(config.build.rolldownOptions.output)
+    ? config.build.rolldownOptions.output.codeSplitting
+    : undefined
+  if (!cs || typeof cs === 'boolean') {
+    return []
+  }
+  return cs.groups ?? []
+}
+
+function getPackageGroup(config: Awaited<ReturnType<typeof callConfig>>) {
+  return getGroups(config).find(g => g.debugName === 'split-chunks:package')
+}
+
+function mockModuleInfo(overrides: Partial<ModuleInfo> = {}): ModuleInfo {
+  return { importers: [], isEntry: false, ...overrides } as ModuleInfo
+}
 
 describe('splitChunks plugin', () => {
   it('应该创建一个有效的 Vite 插件', () => {
@@ -13,206 +53,249 @@ describe('splitChunks plugin', () => {
     expect(plugin.name).toBe('rolldown-vite-plugin-chunk-split')
     expect(plugin.apply).toBe('build')
     expect(typeof plugin.config).toBe('function')
+    expect(typeof plugin.buildStart).toBe('function')
   })
 
-  it('应该使用默认配置', async () => {
+  it('应该生成面向缓存与 HTTP 链路复用的默认分层配置', async () => {
     const plugin = splitChunks()
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
+    const config = await callConfig(plugin)
+    const rolldown = config?.build?.rolldownOptions
+    const output = rolldown?.output && !Array.isArray(rolldown.output) ? rolldown.output : undefined
+    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object' ? output.codeSplitting : undefined
 
-    expect(config).toBeDefined()
-    expect(config?.build).toBeDefined()
-    expect(config?.build?.rolldownOptions).toBeDefined()
-    expect(config?.build?.rolldownOptions?.preserveEntrySignatures).toBe('allow-extension')
-    expect(config?.build?.rolldownOptions?.output).toBeDefined()
-    expect(config?.build?.rolldownOptions?.output?.strictExecutionOrder).toBe(true)
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting).toBeDefined()
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting).not.toBe(true)
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting).not.toBe(false)
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.includeDependenciesRecursively).toBe(false)
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.groups).toBeDefined()
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.groups).toHaveLength(1)
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.groups?.[0].test).toBe(NODE_MODULES_RE)
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.groups?.[0].minSize).toBe(MIN_SIZE)
-  })
+    // 不覆写 Vite 默认的 preserveEntrySignatures
+    expect(rolldown?.preserveEntrySignatures).toBeUndefined()
+    // 严格执行顺序 + 按需包裹，避免全量 ESM wrapping 体积膨胀
+    expect(output?.strictExecutionOrder).toBe(true)
+    expect(rolldown?.experimental?.onDemandWrapping).toBe(true)
+    expect(config?.build?.chunkImportMap).toBeUndefined()
+    expect(cs?.includeDependenciesRecursively).toBe(false)
+    expect(cs?.inlineChunks).toBeUndefined()
 
-  it('应该支持自定义 vendor_prefix', async () => {
-    const plugin = splitChunks({ vendor_prefix: 'vendor-' })
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-
-    expect(config).toBeDefined()
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
-
-    // 测试 node_modules 模块
-    const result = manualChunks!('/path/to/node_modules/react/index.js', {
-      getModuleInfo: vi.fn((): ModuleInfo | null => ({ importers: [], isEntry: true })),
-    })
-    expect(result).toMatch(/^vendor-/)
-  })
-
-  it('应该支持自定义 async_suffix', async () => {
-    const plugin = splitChunks({ async_suffix: '.async' })
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-
-    expect(config).toBeDefined()
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
-
-    // 测试动态导入的 node_modules 模块
-    const result = manualChunks!('/path/to/node_modules/react/index.js', {
-      getModuleInfo: vi.fn((): ModuleInfo | null => ({ importers: [], isEntry: false })),
-    })
-    expect(result).toMatch(/\.async$/)
-  })
-
-  it('应该支持自定义每包独立 chunk 的最小体积', async () => {
-    const plugin = splitChunks({ min_size: 0 })
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.groups?.[0].minSize).toBe(0)
-  })
-
-  it('应该允许恢复 Rolldown 默认递归依赖吸收策略', async () => {
-    const plugin = splitChunks({ include_dependencies_recursively: true })
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-
-    expect(config?.build?.rolldownOptions?.preserveEntrySignatures).toBeUndefined()
-    expect(config?.build?.rolldownOptions?.output?.strictExecutionOrder).toBeUndefined()
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting?.includeDependenciesRecursively).toBe(true)
-  })
-
-  it('应该正确处理 node_modules 模块', async () => {
-    const plugin = splitChunks()
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
-
-    // 静态导入的 node_modules 模块 - 模拟被入口模块导入
-    const modules = new Map<string, ModuleInfo>([
-      ['/entry.js', { importers: [], isEntry: true }],
-      ['/path/to/node_modules/react/index.js', { importers: ['/entry.js'], isEntry: false }],
+    const groups = cs?.groups ?? []
+    expect(groups.map(g => g.debugName)).toEqual([
+      'split-chunks:package',
+      'split-chunks:initial-vendor',
+      'split-chunks:shared-async-vendor',
     ])
-    const getModuleInfo = (id: string): ModuleInfo | null => modules.get(id) ?? null
 
-    const staticResult = manualChunks!('/path/to/node_modules/react/index.js', {
-      getModuleInfo: vi.fn(getModuleInfo),
-    })
-    expect(staticResult).toBe(`${VENDOR_PREFIX}react`)
+    const pkgGroup = groups.find(g => g.debugName === 'split-chunks:package')
+    expect(pkgGroup?.test).toBe(NODE_MODULES_RE)
+    expect(pkgGroup?.minSize).toBe(MIN_SIZE)
+    expect(pkgGroup?.maxSize).toBe(MAX_SIZE)
+    expect(pkgGroup?.priority).toBe(20)
 
-    // 动态导入的 node_modules 模块默认也复用同一个包名 chunk，最大化 HTTP 缓存命中。
-    const dynamicResult = manualChunks!('/path/to/node_modules/react/index.js', {
-      getModuleInfo: vi.fn((): ModuleInfo | null => ({ importers: [], isEntry: false })),
-    })
-    expect(dynamicResult).toBe(`${VENDOR_PREFIX}react${ASYNC_SUFFIX}`)
+    const initialGroup = groups.find(g => g.debugName === 'split-chunks:initial-vendor')
+    expect(initialGroup?.name).toBe(`${VENDOR_PREFIX}${VENDOR_CHUNK_NAME}`)
+    expect(initialGroup?.tags).toEqual(['$initial'])
+    expect(initialGroup?.maxSize).toBe(MAX_SIZE)
+    expect(initialGroup?.priority).toBe(10)
+
+    const sharedGroup = groups.find(g => g.debugName === 'split-chunks:shared-async-vendor')
+    expect(sharedGroup?.name).toBe(`${VENDOR_PREFIX}${ASYNC_VENDOR_CHUNK_NAME}`)
+    expect(sharedGroup?.minShareCount).toBe(MIN_SHARE_COUNT)
+    expect(sharedGroup?.entriesAware).toBe(true)
+    expect(sharedGroup?.entriesAwareMergeThreshold).toBe(ENTRIES_AWARE_MERGE_THRESHOLD)
+    expect(sharedGroup?.maxSize).toBe(MAX_SIZE)
+    expect(sharedGroup?.priority).toBe(5)
   })
 
-  it('应该忽略非 node_modules 模块', async () => {
-    const plugin = splitChunks()
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
+  it('应该精确匹配自定义 framework_groups 而不误吞邻近包', async () => {
+    const config = await callConfig(splitChunks({
+      framework_groups: [
+        { name: 'react', packages: ['react', 'react-dom', 'scheduler'] },
+        { name: 'vue', packages: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared', 'vue-demi'] },
+      ],
+    }))
+    const groups = getGroups(config)
+    const reactGroup = groups.find(g => g.debugName === 'split-chunks:framework-react')
+    const vueGroup = groups.find(g => g.debugName === 'split-chunks:framework-vue')
+    const reactTest = reactGroup?.test as (id: string) => boolean
+    const vueTest = vueGroup?.test as (id: string) => boolean
 
-    const result = manualChunks!('/path/to/src/index.js', {
-      getModuleInfo: vi.fn((): ModuleInfo | null => ({ importers: [], isEntry: false })),
-    })
-    expect(result).toBeUndefined()
+    expect(reactTest('/proj/node_modules/react/index.js')).toBe(true)
+    expect(reactTest('/proj/node_modules/react-dom/client.js')).toBe(true)
+    expect(reactTest('/proj/node_modules/scheduler/index.js')).toBe(true)
+    expect(reactTest('/proj/node_modules/react-router/index.js')).toBe(false)
+    expect(reactTest('/proj/node_modules/react/node_modules/other/index.js')).toBe(false)
+
+    expect(vueTest('/proj/node_modules/vue/dist/vue.runtime.esm-bundler.js')).toBe(true)
+    expect(vueTest('/proj/node_modules/.pnpm/@vue+reactivity@3.5.0/node_modules/@vue/reactivity/index.js')).toBe(true)
+    expect(vueTest('/proj/node_modules/@vue/compiler-sfc/dist/index.js')).toBe(false)
+    expect(vueTest('/proj/node_modules/vue-router/dist/index.mjs')).toBe(false)
   })
 
-  it('应该正确处理 .pnpm 路径', async () => {
-    const plugin = splitChunks()
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
+  it('应该支持自定义 vendor_prefix 并避免出现 vendor-vendor 重复命名', async () => {
+    const config = await callConfig(splitChunks({ vendor_prefix: 'vendor-' }))
+    const groups = getGroups(config)
+    const pkgGroup = getPackageGroup(config)
+    const nameFn = pkgGroup?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
 
-    // nodeName 保持现有行为：从 .pnpm 路径中继续提取真实包名。
-    const result = manualChunks!('/path/to/node_modules/.pnpm/react@18.0.0/node_modules/react/index.js', {
-      getModuleInfo: vi.fn((): ModuleInfo | null => ({ importers: [], isEntry: true })),
-    })
-    expect(result).toBe(`${VENDOR_PREFIX}react`)
+    expect(nameFn('/path/to/node_modules/axios/index.js', { getModuleInfo: vi.fn(() => mockModuleInfo({ isEntry: true })) })).toBe('vendor-axios')
+    expect(groups.find(g => g.debugName === 'split-chunks:initial-vendor')?.name).toBe('vendor')
+    expect(groups.find(g => g.debugName === 'split-chunks:shared-async-vendor')?.name).toBe('vendor-shared')
   })
 
-  it('应该正确处理 @scope 包名', async () => {
-    const plugin = splitChunks({ async_suffix: '.async' })
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
+  it('应该支持自定义 async_suffix 与 staticImportedScan 判定', async () => {
+    const config = await callConfig(splitChunks({ async_suffix: '.async' }))
+    const nameFn = getPackageGroup(config)?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
 
-    // 模拟被入口模块导入，只提取 scoped 包名的第一部分
     const modules = new Map<string, ModuleInfo>([
-      ['/entry.js', { importers: [], isEntry: true }],
-      ['/path/to/node_modules/@babel/core/lib/index.js', { importers: ['/entry.js'], isEntry: false }],
+      ['/entry.js', mockModuleInfo({ isEntry: true })],
+      ['/path/to/node_modules/axios/index.js', mockModuleInfo({ importers: ['/entry.js'] })],
+      ['/path/to/node_modules/echarts/index.js', mockModuleInfo({ importers: [] })],
     ])
-    const getModuleInfo = (id: string): ModuleInfo | null => modules.get(id) ?? null
+    const getModuleInfo = (id: string) => modules.get(id) ?? null
 
-    const result = manualChunks!('/path/to/node_modules/@babel/core/lib/index.js', {
-      getModuleInfo: vi.fn(getModuleInfo),
+    expect(nameFn('/path/to/node_modules/axios/index.js', { getModuleInfo })).toBe(`${VENDOR_PREFIX}axios`)
+    expect(nameFn('/path/to/node_modules/echarts/index.js', { getModuleInfo })).toBe(`${VENDOR_PREFIX}echarts.async`)
+  })
+
+  it('应该在 buildStart 时清空 staticImportCache', async () => {
+    const plugin = splitChunks({ async_suffix: '.async' })
+    const config = await callConfig(plugin)
+    const nameFn = getPackageGroup(config)?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
+
+    const getDynamic = vi.fn(() => mockModuleInfo({ importers: [], isEntry: false }))
+    expect(nameFn('/path/to/node_modules/foo/index.js', { getModuleInfo: getDynamic })).toBe(`${VENDOR_PREFIX}foo.async`)
+
+    // 清空缓存后，同一 id 应按新模块图重新计算
+    ;(plugin.buildStart as () => void).call({} as never)
+    const getStatic = vi.fn(() => mockModuleInfo({ importers: [], isEntry: true }))
+    expect(nameFn('/path/to/node_modules/foo/index.js', { getModuleInfo: getStatic })).toBe(`${VENDOR_PREFIX}foo`)
+    expect(getStatic).toHaveBeenCalledTimes(1)
+  })
+
+  it('应该支持自定义 min_size / max_size 以及 max_size <= 0 关闭上限', async () => {
+    const cfg1 = await callConfig(splitChunks({ min_size: 0, max_size: 0 }))
+    expect(getPackageGroup(cfg1)?.minSize).toBe(0)
+    expect(getPackageGroup(cfg1)?.maxSize).toBeUndefined()
+
+    // min_size 大于默认 max_size 时自动抬升 max_size，防止配置自相矛盾
+    const cfg2 = await callConfig(splitChunks({ min_size: 500 * 1024 }))
+    expect(getPackageGroup(cfg2)?.minSize).toBe(500 * 1024)
+    expect(getPackageGroup(cfg2)?.maxSize).toBe(500 * 1024)
+  })
+
+  it('应该允许恢复 Rolldown 默认递归依赖吸收策略并默认关闭 strictExecutionOrder/onDemandWrapping', async () => {
+    const config = await callConfig(splitChunks({ include_dependencies_recursively: true }))
+    const rolldown = config?.build?.rolldownOptions
+    const output = rolldown?.output && !Array.isArray(rolldown.output) ? rolldown.output : undefined
+    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object' ? output.codeSplitting : undefined
+
+    expect(rolldown?.preserveEntrySignatures).toBeUndefined()
+    expect(rolldown?.experimental?.onDemandWrapping).toBeUndefined()
+    expect(output?.strictExecutionOrder).toBeUndefined()
+    expect(cs?.includeDependenciesRecursively).toBe(true)
+  })
+
+  it('应该完整处理 node_modules、.pnpm 与 scoped 包，并对无法识别包名的模块返回 null', async () => {
+    const config = await callConfig(splitChunks())
+    const nameFn = getPackageGroup(config)?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
+    const ctx = { getModuleInfo: vi.fn(() => mockModuleInfo({ isEntry: true })) }
+
+    expect(nameFn('/path/to/node_modules/react/index.js', ctx)).toBe(`${VENDOR_PREFIX}react${ASYNC_SUFFIX}`)
+    expect(nameFn('/path/to/node_modules/.pnpm/react@18.0.0/node_modules/react/index.js', ctx)).toBe(`${VENDOR_PREFIX}react`)
+    expect(nameFn('/path/to/node_modules/@babel/core/lib/index.js', ctx)).toBe(`${VENDOR_PREFIX}@babel_core`)
+    expect(nameFn('/path/to/node_modules/.pnpm/foo.js', ctx)).toBeNull()
+    expect(nameFn('/path/to/src/index.js', ctx)).toBeUndefined()
+  })
+
+  it('应该支持关闭兜底组以及传入自定义高优先级 extra_groups', async () => {
+    const config = await callConfig(splitChunks({
+      vendor_name: false,
+      async_vendor_name: '',
+      extra_groups: [{ name: 'charts', test: /echarts/ }],
+    }))
+    const groups = getGroups(config)
+
+    expect(groups.map(g => g.debugName)).toEqual([
+      'split-chunks:extra-0',
+      'split-chunks:package',
+    ])
+    expect(groups[0].priority).toBe(40)
+  })
+
+  it('应该支持开启 inline_chunks 并自动关闭 onDemandWrapping', async () => {
+    const config = await callConfig(splitChunks({ inline_chunks: true }))
+    const rolldown = config?.build?.rolldownOptions
+    const output = rolldown?.output && !Array.isArray(rolldown.output) ? rolldown.output : undefined
+    const cs = output?.codeSplitting && typeof output.codeSplitting === 'object' ? output.codeSplitting : undefined
+
+    expect(rolldown?.experimental?.onDemandWrapping).toBeUndefined()
+    expect(output?.strictExecutionOrder).toBe(true)
+    expect(cs?.inlineChunks).toEqual({
+      maxSize: INLINE_CHUNKS_MAX_SIZE,
+      maxDuplicatedSize: INLINE_CHUNKS_MAX_DUPLICATED_SIZE,
     })
-    // 只提取 @babel，不包含 /core
-    expect(result).toBe(`${VENDOR_PREFIX}@babel`)
+  })
+
+  it('应该支持开启 chunk_import_map', async () => {
+    const config = await callConfig(splitChunks({ chunk_import_map: true }))
+    expect(config?.build?.chunkImportMap).toBe(true)
+
+    const existing = await callConfig(splitChunks({ chunk_import_map: true }), { build: { chunkImportMap: false } })
+    expect(existing?.build?.chunkImportMap).toBeUndefined()
+  })
+
+  it('在 SSR、lib、非 ESM 输出或显式关闭 codeSplitting 时应该安全跳过', async () => {
+    const plugin = splitChunks()
+
+    expect(await callConfig(plugin, {}, { command: 'build', mode: 'production', isSsrBuild: true })).toBeUndefined()
+    expect(await callConfig(plugin, { build: { ssr: 'src/entry-server.ts' } })).toBeUndefined()
+    expect(await callConfig(plugin, { build: { lib: { entry: 'src/index.ts' } } })).toBeUndefined()
+    expect(await callConfig(plugin, { build: { rolldownOptions: { output: { format: 'iife' } } } })).toBeUndefined()
+    expect(await callConfig(plugin, { build: { rolldownOptions: { output: { codeSplitting: false } } } })).toBeUndefined()
+    expect(await callConfig(plugin, { build: { rolldownOptions: { output: [{ format: 'es' }] } } })).toBeUndefined()
+  })
+
+  it('当用户显式设置与 inline_chunks 冲突的选项时应该跳过 inlineChunks', async () => {
+    const cfg1 = await callConfig(splitChunks({ inline_chunks: true }), {
+      build: { rolldownOptions: { output: { strictExecutionOrder: false } } },
+    })
+    const cs1 = cfg1?.build?.rolldownOptions?.output && !Array.isArray(cfg1.build.rolldownOptions.output)
+      ? cfg1.build.rolldownOptions.output.codeSplitting
+      : undefined
+    expect(typeof cs1 === 'object' && cs1.inlineChunks).toBeUndefined()
+
+    const cfg2 = await callConfig(splitChunks({ inline_chunks: true }), {
+      build: { rolldownOptions: { experimental: { onDemandWrapping: true } } },
+    })
+    const cs2 = cfg2?.build?.rolldownOptions?.output && !Array.isArray(cfg2.build.rolldownOptions.output)
+      ? cfg2.build.rolldownOptions.output.codeSplitting
+      : undefined
+    expect(typeof cs2 === 'object' && cs2.inlineChunks).toBeUndefined()
+
+    const cfg3 = await callConfig(splitChunks({ inline_chunks: true }), {
+      build: { rolldownOptions: { preserveEntrySignatures: 'strict' } },
+    })
+    const cs3 = cfg3?.build?.rolldownOptions?.output && !Array.isArray(cfg3.build.rolldownOptions.output)
+      ? cfg3.build.rolldownOptions.output.codeSplitting
+      : undefined
+    expect(typeof cs3 === 'object' && cs3.inlineChunks).toBeUndefined()
   })
 
   it('应该处理配置函数中的错误', async () => {
-    const plugin = splitChunks({ async_suffix: '.async' })
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-    const manualChunks = config?.build?.rolldownOptions?.output?.codeSplitting?.groups![0].name
+    const config = await callConfig(splitChunks({ async_suffix: '.async' }))
+    const nameFn = getPackageGroup(config)?.name as (id: string, ctx: { getModuleInfo: (id: string) => ModuleInfo | null }) => string | null | undefined
 
-    // 模拟 getModuleInfo 抛出错误
-    const result = manualChunks!('/path/to/node_modules/react/index.js', {
-      getModuleInfo: vi.fn((): ModuleInfo | null => {
+    const result = nameFn('/path/to/node_modules/react/index.js', {
+      getModuleInfo: vi.fn(() => {
         throw new Error('Test error')
       }),
     })
-    // 错误被捕获，返回 undefined
     expect(result).toBeUndefined()
   })
 
-  it('应该在插件初始化失败时抛出错误', async () => {
-    const plugin = splitChunks()
+  it('应该使用 Vite 8 的 Rolldown codeSplitting 正式 API', async () => {
+    const config = await callConfig(splitChunks())
+    const output = config?.build?.rolldownOptions?.output && !Array.isArray(config.build.rolldownOptions.output)
+      ? config.build.rolldownOptions.output
+      : undefined
 
-    // 模拟插件配置失败的情况（通过传入无效参数）
-    // 由于 splitChunks 不会抛出错误，我们需要测试实际的错误场景
-    // 这里我们验证插件对象的结构
-    expect(plugin.name).toBe('rolldown-vite-plugin-chunk-split')
-    expect(typeof plugin.config).toBe('function')
-  })
-})
-
-describe('generateManualChunks', () => {
-  it('应该正确配置 rolldownOptions', async () => {
-    const plugin = splitChunks()
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-
-    expect(config?.build?.rolldownOptions).toEqual({
-      preserveEntrySignatures: 'allow-extension',
-      output: {
-        strictExecutionOrder: true,
-        codeSplitting: {
-          includeDependenciesRecursively: false,
-          groups: [
-            {
-              test: NODE_MODULES_RE,
-              minSize: MIN_SIZE,
-              name: expect.any(Function),
-            },
-          ],
-        },
-      },
-    })
-  })
-
-  it('应该使用 Vite 8 的 Rolldown API', async () => {
-    const plugin = splitChunks()
-    // @ts-expect-error 测试环境中传入空参数
-    const config = await plugin.config!({}, { mode: 'build' })
-
-    // 验证使用了 codeSplitting 而不是已废弃的 advancedChunks
-    expect(config?.build?.rolldownOptions?.output?.codeSplitting).toBeDefined()
-    expect(config?.build?.rolldownOptions?.output?.advancedChunks).toBeUndefined()
-    expect(config?.build?.rolldownOptions?.output?.manualChunks).toBeUndefined()
+    expect(output?.codeSplitting).toBeDefined()
+    expect(output?.advancedChunks).toBeUndefined()
+    expect(output?.manualChunks).toBeUndefined()
+    expect(typeof output?.codeSplitting === 'object' && output.codeSplitting.experimentalInlineCommonChunks).toBeUndefined()
   })
 })
