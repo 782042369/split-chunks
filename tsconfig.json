@@ -9,9 +9,6 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "declaration": true,
-    "declarationDir": "es",
-    "outDir": "es",
     "rootDir": ".",
     "moduleDetection": "force",
     "types": ["node"],
@@ -24,4 +21,3 @@
     "src/**/*.spec.ts"
   ]
 }
-

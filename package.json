@@ -1,20 +1,30 @@
 {
   "name": "@xiaowaibuzheng/rolldown-vite-split-chunks",
   "version": "0.0.22",
-  "description": "rolldown-vite split chunks plugin",
+  "description": "Vite 8 (Rolldown) smart chunk splitting plugin for long-term caching and HTTP/2+ multiplexing",
   "main": "es/index.mjs",
   "module": "es/index.mjs",
   "types": "es/index.d.mts",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./es/index.d.mts",
+      "import": "./es/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
   "scripts": {
     "watch": "tsdown --watch",
     "build": "tsdown",
     "lint": "eslint --fix",
+    "lint:check": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
-    "test:coverage": "vitest --coverage",
-    "prepublishOnly": "pnpm run build",
-    "release": "standard-version && npm publish && git push --tags",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "pnpm run typecheck && pnpm run lint:check && pnpm run test:run && pnpm run build",
+    "release": "standard-version && npm publish && git push && git push --tags",
     "prepare": "npx simple-git-hooks"
   },
   "simple-git-hooks": {
@@ -25,39 +35,52 @@
   },
   "files": [
     "es",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/782042369/split-chunks.git"
+  },
+  "homepage": "https://github.com/782042369/split-chunks#readme",
+  "bugs": {
+    "url": "https://github.com/782042369/split-chunks/issues"
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=24",
     "pnpm": ">=10"
+  },
+  "peerDependencies": {
+    "vite": ">=8.0.0"
   },
   "keywords": [
     "vite",
+    "vite8",
+    "vite-plugin",
     "rolldown",
     "split-chunks",
+    "code-splitting",
+    "caching",
+    "http2",
     "plugin"
   ],
   "author": "waibuzheng",
   "license": "ISC",
   "devDependencies": {
-    "@antfu/eslint-config": "^7.7.3",
+    "@antfu/eslint-config": "^10.0.0",
     "@types/node": "24.19.5",
-    "@vitest/coverage-v8": "^4.1.5",
-    "eslint": "^10.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
     "eslint-plugin-format": "^2.0.1",
     "lint-staged": "^16.4.0",
-    "simple-git-hooks": "^2.13.1",
+    "simple-git-hooks": "^2.14.0",
     "standard-version": "^9.5.0",
-    "tsdown": "^0.21.10",
+    "tsdown": "^0.23.11",
     "vite": "^8.4.4",
-    "vitest": "^4.1.5"
+    "vitest": "^5.1.2"
   }
 }
