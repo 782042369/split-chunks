@@ -1,6 +1,38 @@
 # 更新记录 
 
 
+### [0.0.23](https://github.com/782042369/split-chunks/compare/v0.0.22...v0.0.23) (2026-12-19)
+
+
+### ✨ Features | 新功能
+
+* **plugin:** 优化分层分包策略并适配 Rolldown 1.5 与 Vite 8 ([b7d9beb](https://github.com/782042369/split-chunks/commit/b7d9bebf0269ec1f83b45eb3478f494838631828))
+
+
+### 🚀 Chore | 部署相关
+
+* **deps:** 升级 Vite 至 8.4.4 ([1e2a950](https://github.com/782042369/split-chunks/commit/1e2a9503e657b4ff69faf8442155e51c68d7f52b))
+* **deps:** 升级开发依赖并完善包配置与 Node 24 要求 ([1ec0dcd](https://github.com/782042369/split-chunks/commit/1ec0dcd0d770d250366bee1d283f8cf9ee1c6c52))
+* **deps:** 调整 @types/node 至 24.19.5 ([29c1c1f](https://github.com/782042369/split-chunks/commit/29c1c1fdcffc5d23102b8cda01692646fd6890ff))
+
+
+### 📝 Documentation | 文档
+
+* **readme:** 更新分层分包配置说明与缓存复用建议 ([2715d43](https://github.com/782042369/split-chunks/commit/2715d43a1636017ac3f21d4ad9548bfec670d251))
+* 补充 ISC 许可证并完善 README 文档 ([aa7ecbd](https://github.com/782042369/split-chunks/commit/aa7ecbdca08bedea0e10b99e617d5af93c8a4a77))
+
+
+### 🐛 Bug Fixes | Bug 修复
+
+* **deps:** 显式声明 typescript ^6.0.3 开发依赖 ([9512ed9](https://github.com/782042369/split-chunks/commit/9512ed993852164a35ad9df3db696a8c589dd6e0))
+* **scan:** 修复循环依赖污染静态导入缓存 ([b99bf71](https://github.com/782042369/split-chunks/commit/b99bf7154bfd70399d1484d7c0954732f8b545c4))
+
+
+### 👷 Continuous Integration | CI/CD 配置
+
+* 升级 GitHub Actions 至原生 Node 24 版本 ([5c62cea](https://github.com/782042369/split-chunks/commit/5c62cea45b7130e93b8582c91e3f55a65c8c7b6f))
+* 新增 GitHub Actions CI 工作流 ([6b47f28](https://github.com/782042369/split-chunks/commit/6b47f2811d49b7188374b4f1cd151a9f9802c0ee))
+
 ### [0.0.22](https://github.com/782042369/split-chunks/compare/v0.0.21...v0.0.22) (2026-05-11)
 
 
